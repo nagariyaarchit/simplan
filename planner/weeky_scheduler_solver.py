@@ -6,7 +6,6 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-import pulp
 
 from planner.parser import Kind
 
@@ -53,6 +52,7 @@ def solve(occurrences, hours_available, days_ahead=14, busy=None):
 
     first_day = days[0]
 
+    import pulp
     problem = pulp.LpProblem("study_plan", pulp.LpMinimize)
 
     short = {}

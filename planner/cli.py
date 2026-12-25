@@ -11,7 +11,7 @@ import asyncio
 from planner.parser import load_term
 from planner.weeky_scheduler_solver import cap_by_busy, last_study_day, solve
 from planner.day_scheduler_solver import schedule_week
-from planner.integrated_scheduler_solver import solve_integrated
+from planner.flow_scheduler_solver import solve_flow
 from datetime import date, datetime, time, timedelta
 from planner.assesment_validator import validate_assessments
 from planner.gcal import (
@@ -84,23 +84,68 @@ def print_plan(blocks, occurrences, shortfall, unplaced):
         )
 
 
+def get_planning_context(occurrences, simulate=False):
+    """
+    Return the planning start date and reference datetime.
+
+    Normal mode:
+        Use the actual current date and time.
+
+    Simulation mode:
+        Use Monday of the week containing the earliest
+        deadline in the term file.
+    """
+    if not simulate:
+        now = datetime.now()
+        return now.date(), now
+
+    if not occurrences:
+        raise ValueError("No occurrences available for simulation")
+
+    earliest_due = min(occ.due for occ in occurrences)
+
+    start = earliest_due.date() - timedelta(
+        days=earliest_due.weekday()
+    )
+
+    simulated_now = datetime.combine(start, time.min)
+
+    return start, simulated_now
 
 async def main():
     """Build a seven-day study plan using Google Calendar."""
 
-    path = sys.argv[1] if len(sys.argv) > 1 else "term.example.txt"
-    start = (
-        date.fromisoformat(sys.argv[2])
-        if len(sys.argv) > 2
-        else date.today()
-    )
+    args = [
+        arg for arg in sys.argv[1:]
+        if arg != "--simulate"
+    ]
+
+    simulate = "--simulate" in sys.argv
+    path = args[0] if args else "term.example.txt"
 
     try:
-        # 1. Load study requirements from parser.
         occurrences, availability = load_term(path)
 
-        print_occurrences(occurrences)
+        start, planning_now = get_planning_context(
+            occurrences,
+            simulate=simulate,
+        )
 
+        # Optional explicit start date override.
+        if len(args) > 1:
+            start = date.fromisoformat(args[1])
+
+            if simulate:
+                planning_now = datetime.combine(
+                    start, time.min
+                )
+
+        if simulate:
+            print("\n--- SIMULATION MODE ---")
+            print(f"Simulated time: {planning_now}")
+            print(f"Planning start: {start}")
+
+        print_occurrences(occurrences)
         # 2. Remove expired deadlines.
         occurrences = [
             occ for occ in occurrences
@@ -129,8 +174,8 @@ async def main():
 
         busy = events_to_busy(google_events)
         reservations, warnings = validate_assessments(
-            occurrences,
-            google_events,
+            [occ for occ in occurrences if start <= occ.due.date() <= end],
+            [event for event in google_events if event.get("status") != "cancelled" and event.get("transparency") != "transparent"],
         )
 
         for warning in warnings:
@@ -149,6 +194,7 @@ async def main():
         # hours_available = cap_by_busy(
         #     hours_available, busy
         # )
+        occurrences = [occ for occ in occurrences if occ.due.date() <= end + timedelta(days=14)]
         hours_available = availability.hours_between(start, end)
 
         # # 7. Run optimization.
@@ -166,19 +212,20 @@ async def main():
         #     google_events=google_events,
         # )
         # blocks = result.blocks
-        milp = solve_integrated(
+        milp = solve_flow(
             occurrences=occurrences,
             hours_available=hours_available,
             busy=busy,
             google_events=google_events,
+            now=planning_now,
         )
 
         result = milp.schedule
         blocks = result.blocks
         shortfall = {}
 
-        print(f"MILP status: {milp.status}")
-        print(f"Proven optimal: {milp.optimal}")
+        print(f"Flow status: {milp.status}")
+        print(f"Proven optimal completion: {milp.optimal}")
 
         print_plan(blocks, occurrences, {}, [])
 
