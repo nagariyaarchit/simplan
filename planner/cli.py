@@ -20,6 +20,11 @@ from planner.gcal import (
     events_to_busy,
 )
 from planner.preview import show_preview
+from planner.personalized_scheduler_solver import (
+    solve_personalized,
+)
+
+from planner.preferences import StudyPreferences
 
 
 def print_occurrences(occurrences):
@@ -212,17 +217,77 @@ async def main():
         #     google_events=google_events,
         # )
         # blocks = result.blocks
-        milp = solve_flow(
+        preferences = StudyPreferences()
+
+        milp = solve_personalized(
             occurrences=occurrences,
             hours_available=hours_available,
             busy=busy,
             google_events=google_events,
+            preferences=preferences,
             now=planning_now,
         )
 
         result = milp.schedule
         blocks = result.blocks
         shortfall = {}
+
+        print("\n--- OPTIMIZATION RESULTS ---")
+
+        print(f"Solver status: {milp.status}")
+
+        print(
+            f"Globally optimal completion: "
+            f"{milp.optimal}"
+        )
+
+        print(
+            f"Proven optimal personalization: "
+            f"{milp.quality_optimal}"
+        )
+
+        print(
+            f"Primary study slots: "
+            f"{milp.primary_slots}"
+        )
+
+        print(
+            f"Final study slots: "
+            f"{milp.final_slots}"
+        )
+
+        print(
+            f"Original preference cost: "
+            f"{milp.original_cost}"
+        )
+
+        print(
+            f"Personalized preference cost: "
+            f"{milp.personalized_cost}"
+        )
+
+        if milp.original_cost > 0:
+
+            improvement = (
+                1
+                - milp.personalized_cost
+                / milp.original_cost
+            ) * 100
+
+            print(
+                f"Preference cost reduction: "
+                f"{improvement:.2f}%"
+            )
+
+        print(
+            f"Network flow runtime: "
+            f"{milp.primary_runtime:.4f}s"
+        )
+
+        print(
+            f"Personalization runtime: "
+            f"{milp.secondary_runtime:.4f}s"
+        )
 
         print(f"Flow status: {milp.status}")
         print(f"Proven optimal completion: {milp.optimal}")
