@@ -30,6 +30,37 @@ export interface DailyPlan {
     suggestedWindows: StudyWindow[];
 }
 
+export interface Assessment {
+    id: string;
+    course: string;
+    title: string;
+    deadline: string;
+    estimatedMinutes: number;
+    remainingMinutes: number;
+    color: string;
+    completed: boolean;
+}
+
+export interface StudyPreferences {
+    dailyLimits: number[];
+    earliestStart: string;
+    latestFinish: string;
+    preferredPeriod: "morning" | "afternoon" | "evening" | "none";
+    maxContinuousMinutes: number;
+    breakMinutes: number;
+}
+
+export interface WeeklyAllocation {
+    assessmentId: string;
+    minutes: number;
+}
+
+export interface WeeklyDay {
+    date: string;
+    capacityMinutes: number;
+    allocations: WeeklyAllocation[];
+}
+
 export type Page =
     | "Today"
     | "Weekly Plan"
