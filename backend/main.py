@@ -1,12 +1,27 @@
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from backend.database import init_db
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    init_db()
+
+    yield
+
 
 app = FastAPI(
     title="SimPlan API",
     description="Adaptive academic workload planning",
     version="0.1.0",
+    lifespan=lifespan,
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,6 +37,7 @@ app.add_middleware(
 
 @app.get("/")
 def root():
+
     return {
         "application": "SimPlan",
         "version": "0.1.0",
@@ -30,6 +46,7 @@ def root():
 
 @app.get("/api/health")
 def health_check():
+
     return {
         "status": "ok",
     }
