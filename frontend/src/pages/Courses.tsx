@@ -7,9 +7,10 @@ import { formatDuration } from "../utils/time";
 
 interface CoursesProps {
     assessments: Assessment[];
-    onAdd: (assessment: Assessment) => void;
-    onUpdate: (assessment: Assessment) => void;
-    onDelete: (id: string) => void;
+    onAdd: (assessment: Assessment) => Promise<void>;
+    onUpdate: (assessment: Assessment) => Promise<void>;
+    onDelete: (id: string) => Promise<void>;
+    saving: boolean;
 }
 
 const colors = [
@@ -25,6 +26,7 @@ export default function Courses({
     onAdd,
     onUpdate,
     onDelete,
+    saving,
 }: CoursesProps) {
     const [showForm, setShowForm] = useState(false);
     const [course, setCourse] = useState("");
@@ -40,7 +42,8 @@ export default function Courses({
     const inputClass =
         "mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-400 outline-none";
 
-    function addAssessment() {
+    async function addAssessment() {
+        if (saving) return;
         const minutes = Math.round(Number(hours) * 60);
 
         if (
@@ -57,17 +60,21 @@ export default function Courses({
             (item) => item.course === normalizedCourse
         );
 
-        onAdd({
-            id: crypto.randomUUID(),
-            course: normalizedCourse,
-            title: title.trim(),
-            deadline,
-            estimatedMinutes: minutes,
-            remainingMinutes: minutes,
-            completed: false,
-            color: existingCourse?.color ??
-                colors[assessments.length % colors.length],
-        });
+        try {
+            await onAdd({
+                id: crypto.randomUUID(),
+                course: normalizedCourse,
+                title: title.trim(),
+                deadline,
+                estimatedMinutes: minutes,
+                remainingMinutes: minutes,
+                completed: false,
+                color: existingCourse?.color ??
+                    colors[assessments.length % colors.length],
+            });
+        } catch {
+            return; // App displays the API error.
+        }
 
         setCourse("");
         setTitle("");
@@ -99,6 +106,7 @@ export default function Courses({
                 </div>
 
                 <button
+                    disabled={saving}
                     onClick={() => setShowForm(!showForm)}
                     className="flex cursor-pointer items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-medium hover:bg-indigo-400"
                 >
@@ -120,7 +128,7 @@ export default function Courses({
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        addAssessment();
+                        void addAssessment();
                     }}
                     className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-5"
                 >
@@ -132,6 +140,7 @@ export default function Courses({
                         <label className="text-sm text-slate-400">
                             Course code
                             <input
+                                disabled={saving}
                                 required
                                 value={course}
                                 onChange={(event) =>
@@ -145,6 +154,7 @@ export default function Courses({
                         <label className="text-sm text-slate-400">
                             Assessment title
                             <input
+                                disabled={saving}
                                 required
                                 value={title}
                                 onChange={(event) =>
@@ -158,6 +168,7 @@ export default function Courses({
                         <label className="text-sm text-slate-400">
                             Deadline
                             <input
+                                disabled={saving}
                                 required
                                 type="datetime-local"
                                 value={deadline}
@@ -171,6 +182,7 @@ export default function Courses({
                         <label className="text-sm text-slate-400">
                             Estimated preparation (hours)
                             <input
+                                disabled={saving}
                                 required
                                 type="number"
                                 min="0.25"
@@ -186,13 +198,15 @@ export default function Courses({
 
                     <div className="mt-5 flex gap-3">
                         <button
+                            disabled={saving}
                             type="submit"
                             className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium"
                         >
-                            Save assessment
+                            {saving ? "Saving..." : "Save assessment"}
                         </button>
 
                         <button
+                            disabled={saving}
                             type="button"
                             onClick={() => setShowForm(false)}
                             className="px-4 py-2 text-sm text-slate-400"
@@ -262,6 +276,7 @@ export default function Courses({
 
                                         <div className="mt-5 flex flex-wrap gap-3">
                                             <button
+                                                disabled={saving}
                                                 onClick={() => {
                                                     setEditingId(item.id);
                                                     setRemaining(
@@ -275,13 +290,18 @@ export default function Courses({
 
                                             {!item.completed && (
                                                 <button
-                                                    onClick={() =>
-                                                        onUpdate({
-                                                            ...item,
-                                                            remainingMinutes: 0,
-                                                            completed: true,
-                                                        })
-                                                    }
+                                                    disabled={saving}
+                                                    onClick={async () => {
+                                                        try {
+                                                            await onUpdate({
+                                                                ...item,
+                                                                remainingMinutes: 0,
+                                                                completed: true,
+                                                            });
+                                                        } catch {
+                                                            // App displays the API error.
+                                                        }
+                                                    }}
                                                     className="flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400"
                                                 >
                                                     <Check size={14} />
@@ -290,12 +310,17 @@ export default function Courses({
                                             )}
 
                                             <button
+                                                disabled={saving}
                                                 aria-label={`Delete ${item.title}`}
-                                                onClick={() => {
+                                                onClick={async () => {
                                                     if (window.confirm(
                                                         `Delete ${item.course}: ${item.title}?`
                                                     )) {
-                                                        onDelete(item.id);
+                                                        try {
+                                                            await onDelete(item.id);
+                                                        } catch {
+                                                            // App displays the API error.
+                                                        }
                                                     }
                                                 }}
                                                 className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
@@ -306,8 +331,9 @@ export default function Courses({
 
                                         {editingId === item.id && (
                                             <form
-                                                onSubmit={(event) => {
+                                                onSubmit={async (event) => {
                                                     event.preventDefault();
+                                                    if (saving) return;
 
                                                     const value = Number(remaining);
 
@@ -317,11 +343,15 @@ export default function Courses({
                                                         value < 0
                                                     ) return;
 
-                                                    onUpdate({
-                                                        ...item,
-                                                        remainingMinutes: value,
-                                                        completed: value === 0,
-                                                    });
+                                                    try {
+                                                        await onUpdate({
+                                                            ...item,
+                                                            remainingMinutes: value,
+                                                            completed: value === 0,
+                                                        });
+                                                    } catch {
+                                                        return;
+                                                    }
 
                                                     setEditingId(null);
                                                 }}
@@ -330,6 +360,7 @@ export default function Courses({
                                                 <label className="flex-1 text-xs text-slate-400">
                                                     Remaining preparation (minutes)
                                                     <input
+                                                        disabled={saving}
                                                         required
                                                         type="number"
                                                         min="0"
@@ -343,13 +374,15 @@ export default function Courses({
                                                 </label>
 
                                                 <button
+                                                    disabled={saving}
                                                     type="submit"
                                                     className="rounded-lg bg-indigo-500 px-4 py-2 text-sm"
                                                 >
-                                                    Save
+                                                    {saving ? "Saving..." : "Save"}
                                                 </button>
 
                                                 <button
+                                                    disabled={saving}
                                                     type="button"
                                                     onClick={() => setEditingId(null)}
                                                     className="px-3 py-2 text-sm text-slate-400"

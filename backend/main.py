@@ -5,12 +5,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import init_db
+from backend.api.assessments import (
+    router as assessments_router,
+)
+
+from backend.api.study_logs import (
+    router as study_logs_router,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
     init_db()
+    app.include_router(assessments_router)
+    app.include_router(study_logs_router)
 
     yield
 
