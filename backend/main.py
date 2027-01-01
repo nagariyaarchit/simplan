@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from backend.api.plans import router as plans_router
 
 from backend.database import init_db
 from backend.api.assessments import (
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI):
     init_db()
     app.include_router(assessments_router)
     app.include_router(study_logs_router)
+    app.include_router(plans_router)
 
     yield
 
