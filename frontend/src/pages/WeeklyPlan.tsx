@@ -1,7 +1,7 @@
-
 import { useState } from "react";
-import { CalendarDays, BookOpen, Clock } from "lucide-react";
+import { CalendarDays, BookOpen, Clock, RefreshCw } from "lucide-react";
 
+import type { PlanResponse } from "../api/plan";
 import StatCard from "../components/StatCard";
 import type { Assessment, WeeklyDay } from "../types/planner";
 import { formatDuration, formatDate } from "../utils/time";
@@ -9,11 +9,17 @@ import { formatDuration, formatDate } from "../utils/time";
 interface WeeklyPlanProps {
     days: WeeklyDay[];
     assessments: Assessment[];
+    result: PlanResponse | null;
+    stale: boolean;
+    planning: boolean;
+    disabled: boolean;
+    error: string | null;
+    onRecalculate: () => Promise<void>;
 }
 
 export default function WeeklyPlan({
     days,
-    assessments,
+    assessments, result, stale, planning, disabled, error, onRecalculate,
 }: WeeklyPlanProps) {
     const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -57,9 +63,25 @@ export default function WeeklyPlan({
                 </h2>
 
                 <p className="mt-2 text-sm text-slate-400">
-                    Understand your upcoming academic workload.
+                    Next seven days · Calendar-aware allocation
                 </p>
+                <button type="button" disabled={planning || disabled}
+                    onClick={() => void onRecalculate()}
+                    className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+                    <RefreshCw size={16} className={planning ? "animate-spin" : ""} />
+                    {planning ? "Generating plan..." : result ? "Recalculate plan" : "Generate plan"}
+                </button>
+                {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
+                {stale && result && <p className="mt-3 text-sm text-amber-300">Plan is outdated. Recalculate before relying on these allocations.</p>}
+                {!result && <p className="mt-4 text-sm text-slate-400">Generate a plan using your assessments and Google Calendar commitments.</p>}
             </header>
+            {result && (
+            <>
+                <div className="mb-4 rounded-lg border border-slate-800 p-4 text-sm text-slate-300">
+                    <p>14-day planning horizon · {result.status}</p>
+                    <p>Deadline shortfall: {formatDuration(Object.values(result.shortfall).reduce((a,b) => a+b, 0))}</p>
+                    <p>Work pending beyond horizon: {formatDuration(Object.values(result.pending).reduce((a,b) => a+b, 0))}</p>
+                </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
                 <StatCard
@@ -219,6 +241,8 @@ export default function WeeklyPlan({
                         )}
                     </div>
                 </section>
+            )}
+            </>
             )}
         </div>
     );

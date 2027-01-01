@@ -1,5 +1,3 @@
-
-
 import { useEffect, useState } from "react";
 
 import Sidebar from "./components/Sidebar";
@@ -9,11 +7,11 @@ import Courses from "./pages/Courses";
 import Settings from "./pages/Settings";
 
 import { assessmentApi } from "./api/assessments";
+import { planApi } from "./api/plan";
+import type { PlanResponse } from "./api/plan";
 
 import {
     mockDailyPlan,
-    mockWeeklyPlan,
-    mockAssessments,
     mockPreferences,
 } from "./data/mockData";
 
@@ -47,6 +45,10 @@ function App() {
 
     const [savingAssessment, setSavingAssessment] =
         useState(false);
+
+    const [weeklyPlan, setWeeklyPlan] = useState<PlanResponse | null>(null);
+    const [planning, setPlanning] = useState(false);
+    const [planningError, setPlanningError] = useState<string | null>(null);
 
     const [planStale, setPlanStale] =
         useState(false);
@@ -96,6 +98,22 @@ function App() {
     }, []);
 
 
+    async function handleRecalculate() {
+        if (planning || savingAssessment || loadingAssessments) return;
+        setPlanning(true);
+        setPlanningError(null);
+        try {
+            const result = await planApi.recalculate();
+            setWeeklyPlan(result);
+            setPlanStale(false);
+        } catch (error) {
+            setPlanningError(error instanceof Error ? error.message : "Planning failed");
+            setPlanStale(true);
+        } finally {
+            setPlanning(false);
+        }
+    }
+
     // Today page remains mocked for now.
 
     function handleLogStudy(id: string, minutes: number) {
@@ -125,6 +143,7 @@ function App() {
         assessment: Assessment
     ) {
 
+        if (planning) throw new Error("Wait for planning to finish");
         setSavingAssessment(true);
         setApiError(null);
 
@@ -168,6 +187,7 @@ function App() {
         assessment: Assessment
     ) {
 
+        if (planning) throw new Error("Wait for planning to finish");
         setSavingAssessment(true);
         setApiError(null);
 
@@ -215,6 +235,7 @@ function App() {
 
     async function handleDeleteAssessment(id: string) {
 
+        if (planning) throw new Error("Wait for planning to finish");
         setSavingAssessment(true);
         setApiError(null);
 
@@ -251,7 +272,6 @@ function App() {
         value: StudyPreferences
     ) {
         setPreferences(value);
-        setPlanStale(true);
     }
 
 
@@ -268,8 +288,7 @@ function App() {
                 <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
 
                     <div className="mx-auto mb-5 max-w-7xl rounded-lg border border-slate-800 px-4 py-3 text-xs text-slate-400">
-                        Development mode — Courses uses the real
-                        database. Planning and settings remain mocked.
+                        Courses and Weekly Plan use the backend. Today and Settings remain mocked.
                     </div>
 
                     {apiError && (
@@ -281,16 +300,6 @@ function App() {
                         </div>
                     )}
 
-                    {planStale &&
-                        (activePage === "Today" ||
-                         activePage === "Weekly Plan") && (
-
-                            <div className="mx-auto mb-5 max-w-7xl rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">
-                                Academic state has changed.
-                                The planning backend is not connected yet.
-                            </div>
-                        )}
-
                     {activePage === "Today" && (
                         <Today
                             plan={plan}
@@ -300,8 +309,14 @@ function App() {
 
                     {activePage === "Weekly Plan" && (
                         <WeeklyPlan
-                            days={mockWeeklyPlan}
-                            assessments={mockAssessments}
+                            days={weeklyPlan?.days.slice(0, 7) ?? []}
+                            assessments={assessments}
+                            result={weeklyPlan}
+                            stale={planStale}
+                            planning={planning}
+                            disabled={savingAssessment || loadingAssessments}
+                            error={planningError}
+                            onRecalculate={handleRecalculate}
                         />
                     )}
 
@@ -316,7 +331,7 @@ function App() {
                                 onAdd={handleAddAssessment}
                                 onUpdate={handleUpdateAssessment}
                                 onDelete={handleDeleteAssessment}
-                                saving={savingAssessment}
+                                saving={savingAssessment || planning}
                             />
                         )
                     )}
